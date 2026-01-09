@@ -3,73 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>部署B 申請システム</title>
+    <title>黒崎ホーム 申請システム</title>
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <style>
-        body { font-family: sans-serif; background: #f3f4f6; margin: 0; padding: 20px; }
-        .card { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 15px; shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        h1 { font-size: 20px; text-align: center; color: #333; }
-        .status { padding: 10px; background: #eee; border-radius: 8px; text-align: center; margin-bottom: 20px; }
-        label { font-weight: bold; display: block; margin: 10px 0 5px; }
-        select, input { width: 100%; padding: 12px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; margin-bottom: 10px; }
-        button { width: 100%; padding: 15px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; }
-        .approve-card { border: 1px solid #ddd; padding: 10px; margin-top: 10px; border-radius: 8px; background: #fafafa; }
+        body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 15px; }
+        .card { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { font-size: 22px; text-align: center; color: #1a73e8; margin-top: 0; }
+        .status { padding: 10px; background: #e8f0fe; color: #1967d2; border-radius: 10px; text-align: center; margin-bottom: 20px; font-weight: bold; }
+        label { font-weight: bold; display: block; margin: 15px 0 5px; color: #555; }
+        select, input { width: 100%; padding: 15px; box-sizing: border-box; border: 2px solid #ddd; border-radius: 12px; font-size: 18px; margin-bottom: 5px; -webkit-appearance: none; }
+        button { width: 100%; padding: 18px; background: #1a73e8; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .approve-card { border: 1px solid #eee; padding: 15px; margin-top: 15px; border-radius: 12px; background: #fcfcfc; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
     </style>
 </head>
 <body>
     <div id="app" class="card">
-        <h1>部署B 申請専用</h1>
+        <h1>黒崎ホーム 申請システム</h1>
         <div class="status">{{ statusMessage }}</div>
 
-        <div style="text-align: right; margin-bottom: 10px;">
-            <select v-model="role" @change="checkPass">
-                <option value="staff">職員</option>
-                <option value="shunin">主任</option>
-                <option value="kachou">課長</option>
-                <option value="shocho">施設長</option>
+        <div style="text-align: right; margin-bottom: 15px;">
+            <select v-model="role" @change="checkPass" style="width: auto; padding: 5px; font-size: 14px;">
+                <option value="staff">職員（申請用）</option>
+                <option value="shunin">主任（承認用）</option>
+                <option value="kachou">課長（承認用）</option>
+                <option value="shocho">施設長（承認用）</option>
             </select>
         </div>
 
         <div v-if="role === 'staff'">
-            <label>名前</label>
+            <label>1. 名前を選択</label>
             <select v-model="selectedStaff">
-                <option value="">-- 選択 --</option>
+                <option value="">-- リストから選択 --</option>
                 <option v-for="s in staffs" :key="s" :value="s">{{ s }}</option>
             </select>
-            <label>種類</label>
+            <label>2. 申請の種類</label>
             <select v-model="applyType">
-                <option value="有給">有給</option>
-                <option value="休み">休み希望</option>
+                <option value="有給">有給休暇</option>
+                <option value="休み希望">休み希望</option>
                 <option value="勤務変更">勤務変更</option>
+                <option value="その他">その他</option>
             </select>
-            <label>日付</label>
+            <label>3. 対象の日付</label>
             <input type="date" v-model="applyDate">
-            <label>備考</label>
-            <input type="text" v-model="applyDetail" placeholder="理由など">
-            <button @click="sendApply">申請を送信</button>
+            <label>4. 備考（理由など）</label>
+            <input type="text" v-model="applyDetail" placeholder="例：私用のため">
+            <button @click="sendApply" :disabled="isSending">申請を送信する</button>
         </div>
 
         <div v-else>
-            <h3>承認待ちリスト ({{ role }})</h3>
-            <div v-if="approveList.length === 0">未承認の申請はありません</div>
+            <h3>承認待ちリスト ({{ role === 'shunin' ? '主任' : role === 'kachou' ? '課長' : '施設長' }})</h3>
+            <div v-if="approveList.length === 0" style="text-align: center; color: #888;">現在、未承認の申請はありません。</div>
             <div v-for="item in approveList" :key="item.row" class="approve-card">
-                <p><b>{{ item.name }}</b>：{{ item.type }}</p>
-                <p>日付：{{ item.date }} / 備考：{{ item.detail }}</p>
-                <button @click="approve(item.row)" style="background: #059669; padding: 10px; font-size: 16px;">承認する</button>
+                <p style="margin: 0; font-size: 18px;"><b>{{ item.name }}</b></p>
+                <p style="margin: 5px 0;">種類：{{ item.type }} / 日付：{{ item.date }}</p>
+                <p style="margin: 5px 0; color: #666;">内容：{{ item.detail }}</p>
+                <button @click="approve(item.row)" style="background: #34a853; padding: 12px; font-size: 18px;">承認(済)にする</button>
             </div>
         </div>
     </div>
 
     <script>
         const { createApp } = Vue;
-        // ★ここにApps ScriptのURLを貼る
-        const API_URL = "https://script.google.com/macros/s/XXXXX/exec"; 
-        const PASS = { shunin: "shunin-b", kachou: "kachou-b", shocho: "shocho-b" };
+        // ★ここに新しいApps ScriptのURLを貼り付けてください
+        const API_URL = "https://script.google.com/macros/s/AKfycbxaEswaVZKAWmnUcu1siIpmm6icuNo8TIhYiZrt9LDU3h0f-DAppZAmBzePvkeUOF6h/exec"; 
+        const PASS = { shunin: "kuro-shunin", kachou: "kuro-kachou", shocho: "kuro-shocho" };
 
         createApp({
             data() {
                 return {
-                    role: 'staff', staffs: [], approveList: [], statusMessage: '準備完了',
+                    role: 'staff', staffs: [], approveList: [], statusMessage: '準備完了', isSending: false,
                     selectedStaff: '', applyType: '有給', applyDate: '', applyDetail: ''
                 }
             },
@@ -83,23 +85,27 @@
                 },
                 checkPass() {
                     if (this.role === 'staff') return;
-                    const p = prompt("パスワード");
-                    if (p !== PASS[this.role]) { alert("不可"); this.role = 'staff'; }
+                    const p = prompt(this.role + "のパスワード");
+                    if (p !== PASS[this.role]) { alert("パスワードが違います"); this.role = 'staff'; }
                     else { this.loadApprove(); }
                 },
                 sendApply() {
-                    this.statusMessage = "送信中...";
+                    if (!this.selectedStaff || !this.applyDate) { alert("名前と日付を入力してください"); return; }
+                    this.isSending = true; this.statusMessage = "送信中...";
                     fetch(API_URL, {
                         method: "POST",
                         body: JSON.stringify({ type: "申請", name: this.selectedStaff, kigou: this.applyType, date: this.applyDate, detail: this.applyDetail })
-                    }).then(() => { this.statusMessage = "✅ 送信完了"; this.applyDetail = ""; });
+                    }).then(() => { 
+                        this.statusMessage = "✅ 申請完了"; this.applyDetail = ""; this.isSending = false;
+                        setTimeout(() => this.statusMessage = "準備完了", 3000);
+                    });
                 },
                 approve(row) {
-                    this.statusMessage = "承認中...";
+                    this.statusMessage = "承認処理中...";
                     fetch(API_URL, {
                         method: "POST",
                         body: JSON.stringify({ action: "approve", role: this.role, row: row })
-                    }).then(() => { this.statusMessage = "✅ 承認完了"; this.loadApprove(); });
+                    }).then(() => { this.statusMessage = "✅ 承認しました"; this.loadApprove(); });
                 }
             }
         }).mount('#app');
