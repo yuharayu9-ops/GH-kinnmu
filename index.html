@@ -9,10 +9,13 @@
         body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 15px; }
         .card { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
         h1 { font-size: 22px; text-align: center; color: #1a73e8; margin-top: 0; }
-        .status { padding: 10px; background: #e8f0fe; color: #1967d2; border-radius: 10px; text-align: center; margin-bottom: 20px; font-weight: bold; }
+        .status { padding: 10px; background: #e8f0fe; color: #1967d2; border-radius: 10px; text-align: center; margin-bottom: 20px; font-weight: bold; min-height: 24px; }
         label { font-weight: bold; display: block; margin: 15px 0 5px; color: #555; }
         select, input { width: 100%; padding: 15px; box-sizing: border-box; border: 2px solid #ddd; border-radius: 12px; font-size: 18px; margin-bottom: 5px; -webkit-appearance: none; }
+        .time-group { display: flex; gap: 10px; }
+        .time-group div { flex: 1; }
         button { width: 100%; padding: 18px; background: #1a73e8; color: white; border: none; border-radius: 12px; font-size: 20px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        button:disabled { background: #ccc; }
         .approve-card { border: 1px solid #eee; padding: 15px; margin-top: 15px; border-radius: 12px; background: #fcfcfc; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
     </style>
 </head>
@@ -36,35 +39,52 @@
                 <option value="">-- リストから選択 --</option>
                 <option v-for="s in staffs" :key="s" :value="s">{{ s }}</option>
             </select>
+
             <label>2. 申請の種類</label>
             <select v-model="applyType">
+                <option value="勤務変更">勤務変更（夜勤・早番等）</option>
+                <option value="超過勤務">超過勤務（残業）</option>
                 <option value="有給">有給休暇</option>
                 <option value="休み希望">休み希望</option>
-                <option value="勤務変更">勤務変更</option>
                 <option value="その他">その他</option>
             </select>
+
+            <!-- 超過勤務の時だけ表示される時間入力欄 -->
+            <div v-if="applyType === '超過勤務'" class="time-group">
+                <div>
+                    <label>開始時間</label>
+                    <input type="time" v-model="startTime">
+                </div>
+                <div>
+                    <label>終了時間</label>
+                    <input type="time" v-model="endTime">
+                </div>
+            </div>
+
             <label>3. 対象の日付</label>
             <input type="date" v-model="applyDate">
-            <label>4. 備考（理由など）</label>
-            <input type="text" v-model="applyDetail" placeholder="例：私用のため">
+
+            <label>4. 備考（理由や変更内容）</label>
+            <input type="text" v-model="applyDetail" :placeholder="applyType === '超過勤務' ? '例：緊急受診対応' : '例：私用のため'">
+
             <button @click="sendApply" :disabled="isSending">申請を送信する</button>
         </div>
 
         <div v-else>
-            <h3>承認待ちリスト ({{ role === 'shunin' ? '主任' : role === 'kachou' ? '課長' : '施設長' }})</h3>
+            <h3>承認待ちリスト ({{ roleName }})</h3>
             <div v-if="approveList.length === 0" style="text-align: center; color: #888;">現在、未承認の申請はありません。</div>
             <div v-for="item in approveList" :key="item.row" class="approve-card">
                 <p style="margin: 0; font-size: 18px;"><b>{{ item.name }}</b></p>
                 <p style="margin: 5px 0;">種類：{{ item.type }} / 日付：{{ item.date }}</p>
                 <p style="margin: 5px 0; color: #666;">内容：{{ item.detail }}</p>
-                <button @click="approve(item.row)" style="background: #34a853; padding: 12px; font-size: 18px;">承認(済)にする</button>
+                <button @click="approve(item.row, item.sheetName)" style="background: #34a853; padding: 12px; font-size: 18px;">承認(済)にする</button>
             </div>
         </div>
     </div>
 
     <script>
         const { createApp } = Vue;
-        // ★ここに新しいApps ScriptのURLを貼り付けてください
+        // ★GASのURLをここに貼り付け
         const API_URL = "https://script.google.com/macros/s/AKfycbxaEswaVZKAWmnUcu1siIpmm6icuNo8TIhYiZrt9LDU3h0f-DAppZAmBzePvkeUOF6h/exec"; 
         const PASS = { shunin: "kuro-shunin", kachou: "kuro-kachou", shocho: "kuro-shocho" };
 
@@ -72,7 +92,14 @@
             data() {
                 return {
                     role: 'staff', staffs: [], approveList: [], statusMessage: '準備完了', isSending: false,
-                    selectedStaff: '', applyType: '有給', applyDate: '', applyDetail: ''
+                    selectedStaff: '', applyType: '勤務変更', applyDate: '', applyDetail: '',
+                    startTime: '17:30', endTime: '18:30'
+                }
+            },
+            computed: {
+                roleName() {
+                    const names = { shunin: '主任', kachou: '課長', shocho: '施設長' };
+                    return names[this.role];
                 }
             },
             mounted() { this.loadStaffs(); },
@@ -81,31 +108,46 @@
                     fetch(`${API_URL}?action=getStaffList`).then(res => res.json()).then(data => this.staffs = data);
                 },
                 loadApprove() {
-                    fetch(`${API_URL}?action=getApproveList`).then(res => res.json()).then(data => this.approveList = data);
+                    fetch(`${API_URL}?action=getApproveList&role=${this.role}`).then(res => res.json()).then(data => this.approveList = data);
                 },
                 checkPass() {
                     if (this.role === 'staff') return;
-                    const p = prompt(this.role + "のパスワード");
+                    const p = prompt(this.roleName + "のパスワード");
                     if (p !== PASS[this.role]) { alert("パスワードが違います"); this.role = 'staff'; }
                     else { this.loadApprove(); }
                 },
                 sendApply() {
                     if (!this.selectedStaff || !this.applyDate) { alert("名前と日付を入力してください"); return; }
                     this.isSending = true; this.statusMessage = "送信中...";
+                    
                     fetch(API_URL, {
                         method: "POST",
-                        body: JSON.stringify({ type: "申請", name: this.selectedStaff, kigou: this.applyType, date: this.applyDate, detail: this.applyDetail })
+                        body: JSON.stringify({ 
+                            action: "申請", // GAS側で分岐するためactionを追加
+                            type: "申請", 
+                            name: this.selectedStaff, 
+                            kigou: this.applyType, 
+                            date: this.applyDate, 
+                            detail: this.applyDetail,
+                            startTime: this.startTime,
+                            endTime: this.endTime
+                        })
                     }).then(() => { 
-                        this.statusMessage = "✅ 申請完了"; this.applyDetail = ""; this.isSending = false;
+                        this.statusMessage = "✅ 申請完了"; 
+                        this.applyDetail = ""; 
+                        this.isSending = false;
                         setTimeout(() => this.statusMessage = "準備完了", 3000);
                     });
                 },
-                approve(row) {
+                approve(row, sheetName) {
                     this.statusMessage = "承認処理中...";
                     fetch(API_URL, {
                         method: "POST",
-                        body: JSON.stringify({ action: "approve", role: this.role, row: row })
-                    }).then(() => { this.statusMessage = "✅ 承認しました"; this.loadApprove(); });
+                        body: JSON.stringify({ action: "approve", role: this.role, row: row, sheetName: sheetName })
+                    }).then(() => { 
+                        this.statusMessage = "✅ 承認しました"; 
+                        this.loadApprove(); 
+                    });
                 }
             }
         }).mount('#app');
